@@ -1,1 +1,9 @@
-$file:/workspace/lumenfold-src/.gitleaks.toml
+title = "Lumenfold"
+
+[extend]
+useDefault = true
+
+# Published SHA-256 checksums. The JFrog identity-token rule matches 64 hex characters.
+[allowlist]
+description = "Published checksum pins"
+paths = ['''deploy/pins\.json''']

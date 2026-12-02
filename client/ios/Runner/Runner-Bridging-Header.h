@@ -1,1 +1,1 @@
-$file:/workspace/lumenfold-src/client/ios/Runner/Runner-Bridging-Header.h
+#import "GeneratedPluginRegistrant.h"

@@ -1,1 +1,56 @@
-$file:/workspace/lumenfold-src/.github/workflows/ci.yml
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install --require-hashes -r requirements-dev.lock
+      - name: Lint
+        run: ruff check server tests cli
+      - name: Install pinned Xray
+        run: |
+          bash deploy/fetch-xray.sh Xray-linux-64.zip /tmp/lumenfold-xray
+          bash -c 'source deploy/fetch-xray.sh; fetch_geo /tmp/lumenfold-assets'
+      - name: Xray config test
+        env:
+          XRAY_BIN: /tmp/lumenfold-xray
+          XRAY_LOCATION_ASSET: /tmp/lumenfold-assets
+        run: python3 scripts/xray_pin_check.py
+      - name: Test
+        env:
+          XRAY_BIN: /tmp/lumenfold-xray
+          XRAY_LOCATION_ASSET: /tmp/lumenfold-assets
+        run: pytest -q
+      - name: PowerShell syntax
+        run: |
+          if ! command -v pwsh >/dev/null 2>&1; then
+            curl -fsSL -o /tmp/powershell.tar.gz https://github.com/PowerShell/PowerShell/releases/download/v7.4.6/powershell-7.4.6-linux-x64.tar.gz
+            mkdir -p /tmp/pwsh
+            tar -xzf /tmp/powershell.tar.gz -C /tmp/pwsh
+            chmod +x /tmp/pwsh/pwsh
+            export PATH="/tmp/pwsh:$PATH"
+          fi
+          pwsh -NoProfile -Command '$e=$null; $t=$null; [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path "deploy/install-windows-client.ps1"), [ref]$t, [ref]$e) | Out-Null; if ($e) { $e | Out-String; exit 1 }'
+
+  client:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Analyze
+        working-directory: client
+        run: flutter pub get && flutter analyze
+      - name: Test
+        working-directory: client
+        run: flutter test

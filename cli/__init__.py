@@ -1,1 +1,1 @@
-$file:/workspace/lumenfold-src/cli/__init__.py
+"""Headless Lumenfold client."""

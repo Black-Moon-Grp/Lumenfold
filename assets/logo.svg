@@ -1,1 +1,9 @@
-$file:/workspace/lumenfold-src/assets/logo.svg
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
+  <title id="title">Lumenfold</title>
+  <desc id="desc">Three folded bands forming a gateway, with a brass aperture.</desc>
+  <rect width="128" height="128" rx="28" fill="#13241f"/>
+  <path d="M26 34h58l-12 20H26z" fill="#e4c48a"/>
+  <path d="M34 58h62l-12 20H34z" fill="#f6f1e6"/>
+  <path d="M22 82h58l-12 20H22z" fill="#1e6b58"/>
+  <rect x="92" y="28" width="10" height="10" rx="1.5" transform="rotate(45 97 33)" fill="#f6f1e6"/>
+</svg>
