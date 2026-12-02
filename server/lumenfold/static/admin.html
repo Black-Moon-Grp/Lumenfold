@@ -1,1 +1,105 @@
-$file:/workspace/lumenfold-src/server/lumenfold/static/admin.html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lumenfold</title>
+  <link rel="icon" href="/brand/logo.svg" />
+  <link rel="stylesheet" href="/static/admin.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="/brand/logo.svg" alt="Lumenfold" width="36" height="36" />
+      <div>
+        <strong>Lumenfold</strong>
+        <span>Relay control</span>
+      </div>
+    </div>
+    <nav id="nav" hidden>
+      <button type="button" data-tab="overview" class="active">Overview</button>
+      <button type="button" data-tab="exits">Exits</button>
+      <button type="button" data-tab="quarantine">Quarantine</button>
+      <button type="button" data-tab="clients">Clients</button>
+      <button type="button" data-tab="relay">Relay</button>
+    </nav>
+    <button type="button" id="logout" hidden>Sign out</button>
+  </header>
+  <main>
+    <p id="banner" class="banner" hidden></p>
+    <section id="login-view">
+      <form id="login-form" class="card narrow">
+        <h1>Sign in</h1>
+        <p class="lede">Upstream tunnels stay on this server. Clients only learn an alias, a status, and a latency.</p>
+        <label>Username <input name="username" autocomplete="username" required /></label>
+        <label>Password <input name="password" type="password" autocomplete="current-password" required /></label>
+        <button type="submit">Enter</button>
+      </form>
+    </section>
+    <section id="app-view" hidden>
+      <section data-panel="overview" class="panel">
+        <h1>Overview</h1>
+        <div id="stats" class="stats"></div>
+      </section>
+      <section data-panel="exits" class="panel" hidden>
+        <h1>Live exits</h1>
+        <form id="import-form" class="card">
+          <label>Paste share links <textarea name="text" rows="6" placeholder="One vless, vmess, trojan, or ss link per line"></textarea></label>
+          <label>Or upload a .txt file <input name="file" type="file" accept=".txt,text/plain" /></label>
+          <button type="submit">Import and test</button>
+          <p id="import-result" class="muted"></p>
+        </form>
+        <div class="row-actions">
+          <button type="button" id="recheck">Re-test pool</button>
+          <button type="button" id="delete-selected">Delete selected</button>
+        </div>
+        <p id="exit-empty" class="empty" hidden>No live exits. Import a list to run the first health pass.</p>
+        <div class="table-wrap"><table id="exit-table"><thead><tr>
+          <th></th><th>Alias</th><th>Location</th><th>Masked host</th><th>Protocol</th><th>Transport</th><th>Security</th><th>Port</th><th>Status</th><th>Latency</th><th></th>
+        </tr></thead><tbody></tbody></table></div>
+      </section>
+      <section data-panel="quarantine" class="panel" hidden>
+        <h1>Quarantine</h1>
+        <p class="lede">These configs failed the last probe. Clients cannot see them.</p>
+        <button type="button" id="delete-quarantine">Delete all quarantined</button>
+        <p id="quarantine-empty" class="empty" hidden>Quarantine is empty.</p>
+        <div class="table-wrap"><table id="quarantine-table"><thead><tr>
+          <th>Alias</th><th>Masked host</th><th>Protocol</th><th>Error</th><th>Checked</th><th></th>
+        </tr></thead><tbody></tbody></table></div>
+      </section>
+      <section data-panel="clients" class="panel" hidden>
+        <h1>Clients</h1>
+        <form id="user-form" class="card grid-form">
+          <label>Username <input name="username" required minlength="2" maxlength="48" pattern="[A-Za-z0-9._\-]+" title="Letters, numbers, dot, underscore, or hyphen" /></label>
+          <label>Quota <input name="quota" type="number" min="0" step="1" value="0" /></label>
+          <label>Unit
+            <select name="unit"><option value="mb">MB</option><option value="gb">GB</option></select>
+          </label>
+          <label>Expires in days <input name="days" type="number" min="1" placeholder="never" /></label>
+          <label>Concurrent sessions <input name="sessions" type="number" min="1" max="100" value="1" /></label>
+          <button type="submit">Create client</button>
+        </form>
+        <p id="user-empty" class="empty" hidden>No clients yet.</p>
+        <div class="table-wrap"><table id="user-table"><thead><tr>
+          <th>User</th><th>Used</th><th>Quota</th><th>Expires</th><th>Sessions</th><th>State</th><th></th>
+        </tr></thead><tbody></tbody></table></div>
+      </section>
+      <section data-panel="relay" class="panel" hidden>
+        <h1>Relay</h1>
+        <div id="relay-card" class="card"></div>
+        <button type="button" id="restart">Restart Xray</button>
+        <button type="button" id="sweep">Drop stale sessions</button>
+      </section>
+    </section>
+  </main>
+  <dialog id="token-dialog">
+    <form method="dialog">
+      <h2>Client token</h2>
+      <p>Copy this token now. Lumenfold stores only a hash, so it cannot be shown again.</p>
+      <pre id="token-value"></pre>
+      <button value="close">Close</button>
+    </form>
+  </dialog>
+  <script src="/static/admin.js"></script>
+</body>
+</html>

@@ -1,1 +1,3 @@
-$file:/workspace/lumenfold-src/server/lumenfold/__init__.py
+"""Lumenfold relay server."""
+
+__version__ = "1.0.0"

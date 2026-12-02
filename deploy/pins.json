@@ -1,1 +1,14 @@
-$file:/workspace/lumenfold-src/deploy/pins.json
+{
+  "xray_version": "v26.11.9",
+  "xray_sha256": {
+    "Xray-linux-64.zip": "b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82",
+    "Xray-linux-arm64-v8a.zip": "64ed6858982a7f5eb85d88b811089063bd4f17561f4c8f44e0f1dc8e6f6430be",
+    "Xray-macos-64.zip": "488963e676e06f5e48547f9dd38116aaca8de4234959b4272ae8f284e658dfd0",
+    "Xray-macos-arm64-v8a.zip": "233f0c66681cd0726f81a6b2b6ed6a5710869e312047b522e46ed53035bebd26",
+    "Xray-windows-64.zip": "1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d"
+  },
+  "geo_sha256": {
+    "geoip.dat": "9dc8e7de8db8300ce27b606f4a30632265713d2f33bcc568c0d2c44c825c8687",
+    "geosite.dat": "080c7d6bc0244218f978c0cf9f09f170f583ef4929c1b5a35b771b18255e20be"
+  }
+}
