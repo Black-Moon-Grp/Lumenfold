@@ -1,0 +1,1 @@
+$file:/workspace/lumenfold-src/client/windows/runner/resource.h

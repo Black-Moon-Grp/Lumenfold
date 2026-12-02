@@ -1,0 +1,1 @@
+$file:/workspace/lumenfold-src/client/windows/flutter/generated_plugins.cmake

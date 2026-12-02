@@ -1,0 +1,1 @@
+$file:/workspace/lumenfold-src/client/linux/flutter/generated_plugin_registrant.cc
