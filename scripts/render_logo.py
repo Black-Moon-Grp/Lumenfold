@@ -1,0 +1,1 @@
+$file:/workspace/lumenfold-src/scripts/render_logo.py

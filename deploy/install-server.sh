@@ -1,0 +1,1 @@
+$file:/workspace/lumenfold-src/deploy/install-server.sh
