@@ -1,1 +1,1 @@
-$file:/workspace/lumenfold-src/client/macos/Flutter/Flutter-Debug.xcconfig
+#include "ephemeral/Flutter-Generated.xcconfig"

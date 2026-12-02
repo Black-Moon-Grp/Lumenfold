@@ -1,1 +1,2 @@
-$file:/workspace/lumenfold-src/client/macos/Runner/Configs/Debug.xcconfig
+#include "../../Flutter/Flutter-Debug.xcconfig"
+#include "Warnings.xcconfig"
