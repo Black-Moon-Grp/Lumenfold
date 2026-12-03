@@ -41,11 +41,11 @@ macOS and Windows release builds need the platform’s normal code signing if yo
 `VpnService` is the realistic way to carry all device traffic. The project includes:
 
 - `LumenfoldVpnService`, which builds a TUN interface (`10.7.0.2/32`, default route) and a foreground notification
-- `XrayRuntime`, which looks up `libXray.LibXray`, `libv2ray.Libv2ray`, or `mobile.Mobile` and calls `runXray` / `stopXray` by reflection
+- `XrayRuntime`, which drives AndroidLibXrayLite (`libv2ray.aar`, v26.11.9) directly: `Libv2ray.initCoreEnv`, `CoreController.startLoop(config, tunFd)` and `stopLoop`
 - `TokenStore`, which encrypts the relay token with a key that stays in the Android Keystore
 - A method channel `lumenfold/tun` (`prepare`, `start`, `stop`) and `lumenfold/secure_store`
 
-`android/app/libs/*.aar` is on the Gradle file tree. Drop an AndroidLibXrayLite (or equivalent gomobile) AAR there. If the class is missing, `start` returns `LIBXRAY_NOT_BUNDLED` and the service does not leave a black-hole VPN up.
+`android/app/libs/*.aar` is on the Gradle file tree. `client/android/fetch-libxray.sh` downloads the pinned AndroidLibXrayLite AAR there and checks its SHA-256; the `android-release` workflow runs it before every build. If the core fails to start, the service closes the TUN and stops instead of leaving a black-hole VPN up.
 
 Cleartext HTTP to the relay API is allowed (`usesCleartextTraffic`) so a private `http://` panel works. Prefer HTTPS for any relay that is not on a trusted LAN.
 
@@ -79,5 +79,5 @@ Until that target exists, iOS can still use the relay the way a browser would: r
 ## What still needs your credentials
 
 - Apple Developer Program membership, a provisioning profile, and an libXray xcframework for the iOS tunnel.
-- An Android release keystore, and an AAR, before Play distribution. Local debug installs work without the AAR only for the UI and the split/system modes; TUN stays off until the library is present.
+- An Android release keystore before Play distribution. The published APKs are debug-signed.
 - A domain and an email if you want the installer to request a publicly trusted certificate with certbot (`--domain` and `--email`). Without them the installer writes a self-signed relay certificate. Clients pin a self-signed relay certificate (`pinnedPeerCertSha256` in Xray 26.11.9) and do not set `allowInsecure`.

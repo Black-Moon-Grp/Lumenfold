@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import 'config_builder.dart';
 import 'relay.dart';
 import 'vault.dart';
 
@@ -173,6 +175,8 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _tls = false;
   List<String> _pins = const [];
   int? _selected;
+  bool _androidTunUp = false;
+  Timer? _heartbeat;
 
   @override
   void initState() {
@@ -182,8 +186,26 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _heartbeat?.cancel();
     unawaited(_proxy.stop());
     super.dispose();
+  }
+
+  /// Leases expire after the server's session TTL without a heartbeat.
+  void _startHeartbeat() {
+    _heartbeat?.cancel();
+    _heartbeat = Timer.periodic(const Duration(seconds: 30), (_) async {
+      final id = _sessionId;
+      if (id == null) return;
+      try {
+        await _api.send('POST', '/api/v1/client/heartbeat', {'session_id': id});
+      } on RelayException catch (error) {
+        if (error.status == 401 || error.status == 403 || error.status == 404) {
+          if (mounted) setState(() => _error = error.message);
+          await _stop();
+        }
+      } catch (_) {}
+    });
   }
 
   Uri get _relayUri => Uri.parse(widget.profile.server);
@@ -225,6 +247,16 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       await _ensureSession();
       await _api.send('POST', '/api/v1/client/select', {'session_id': _sessionId, 'exit_id': exit.id});
+      _startHeartbeat();
+      if (Platform.isAndroid) {
+        final note = await _startAndroidTunnel();
+        if (note != null) {
+          setState(() => _error = note);
+          return;
+        }
+        setState(() => _selected = exit.id);
+        return;
+      }
       await _proxy.start(
         relayHost: _relayUri.host,
         relayPort: _relayPort!,
@@ -251,6 +283,42 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  /// Android runs the core in-process inside the VpnService. The config goes
+  /// over the method channel in memory and is never written to disk.
+  Future<String?> _startAndroidTunnel() async {
+    if (_androidTunUp) return null;
+    try {
+      final granted = await tunChannel.invokeMethod<bool>('prepare');
+      if (granted != true) return 'VPN permission was not granted.';
+      final config = buildAndroidTunConfig(
+        relayHost: _relayUri.host,
+        relayPort: _relayPort!,
+        password: _relayPassword!,
+        socksPort: _proxy.socksPort,
+        httpPort: _proxy.httpPort,
+        tls: _tls,
+        pinSha256: _pins,
+      );
+      final started = await tunChannel.invokeMethod<Map>('start', {'config': jsonEncode(config)});
+      if (started?['ok'] != true) return started?['error']?.toString() ?? 'Tunnel start failed.';
+      for (var i = 0; i < 20; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        final status = await tunChannel.invokeMethod<Map>('status');
+        if (status?['running'] == true) {
+          _androidTunUp = true;
+          return null;
+        }
+        final error = status?['error'];
+        if (error != null) return 'Tunnel start failed ($error).';
+      }
+      return 'Tunnel did not come up.';
+    } on MissingPluginException {
+      return 'This build has no tunnel channel.';
+    } on PlatformException catch (error) {
+      return error.message ?? 'Tunnel start failed.';
+    }
+  }
+
   Future<String?> _startTun() async {
     if (!(Platform.isAndroid || Platform.isIOS)) {
       return startDesktopTun(socksPort: _proxy.socksPort);
@@ -272,6 +340,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _stop() async {
+    _heartbeat?.cancel();
+    _heartbeat = null;
+    _androidTunUp = false;
     if (_mode == 'system') {
       await setSystemProxy(enabled: false, httpPort: _proxy.httpPort, socksPort: _proxy.socksPort);
     }
@@ -288,7 +359,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     _sessionId = null;
     _relayPassword = null;
-    setState(() => _selected = null);
+    if (mounted) setState(() => _selected = null);
   }
 
   Future<void> _ping(List<ExitChoice> targets) async {
@@ -351,6 +422,9 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           const Text('Iranian networks and .ir names stay direct. Everything else uses the exit you pick.'),
           const SizedBox(height: 12),
+          if (Platform.isAndroid)
+            const Text('Android sends the whole device through the Lumenfold VPN.')
+          else ...[
           SegmentedButton<String>(
             segments: const [
               ButtonSegment(value: 'split', label: Text('Split')),
@@ -367,6 +441,7 @@ class _HomeScreenState extends State<HomeScreen> {
             value: _shell,
             onChanged: _busy ? null : _toggleShell,
           ),
+          ],
           if (_selected != null) Text('Using exit $_selected · SOCKS 127.0.0.1:${_proxy.socksPort} · HTTP 127.0.0.1:${_proxy.httpPort}'),
           if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: const TextStyle(color: Color(0xFF8D3A2F)))),
           const SizedBox(height: 8),

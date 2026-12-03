@@ -60,4 +60,23 @@ void main() {
     expect(clean.keys, ['id', 'alias', 'location', 'status', 'latency_ms']);
     expect(jsonEncode(clean).contains('198.51.100.23'), isFalse);
   });
+
+  test('android tun config adds the fd inbound and never resolves locally', () {
+    final config = buildAndroidTunConfig(
+      relayHost: 'relay.example',
+      relayPort: 4430,
+      password: 'abc123session',
+    );
+    final text = jsonEncode(config);
+    final inbounds = config['inbounds'] as List;
+    expect(inbounds.first['protocol'], 'tun');
+    expect(inbounds.first['sniffing']['routeOnly'], isTrue);
+    expect(config['routing']['domainStrategy'], 'AsIs');
+    expect(config['log']['loglevel'], 'none');
+    expect(text.contains('vless://'), isFalse);
+    expect(text.contains('allowInsecure'), isFalse);
+    expect(text.contains('geoip:ir'), isTrue);
+    final servers = config['outbounds'][0]['settings']['servers'] as List;
+    expect(servers.single['address'], 'relay.example');
+  });
 }
