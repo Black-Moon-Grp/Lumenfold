@@ -31,6 +31,8 @@ jobs:
       - name: Dependencies
         working-directory: client
         run: flutter pub get
+      - name: Fetch Xray core (AndroidLibXrayLite, pinned + SHA-256)
+        run: bash client/android/fetch-libxray.sh
       - name: Build universal APK
         working-directory: client
         run: flutter build apk --release
@@ -48,6 +50,17 @@ jobs:
           cd "$GITHUB_WORKSPACE/dist-apk"
           sha256sum *.apk | tee SHA256SUMS
           ls -l
+      - name: Verify the core is inside every APK
+        run: |
+          check() { unzip -l "dist-apk/$1" | grep -q "lib/$2/libgojni.so" || { echo "missing libgojni.so ($2) in $1"; exit 1; }; }
+          check lumenfold-arm64-v8a.apk arm64-v8a
+          check lumenfold-armeabi-v7a.apk armeabi-v7a
+          check lumenfold-x86_64.apk x86_64
+          for abi in arm64-v8a armeabi-v7a x86_64; do check lumenfold-universal.apk "$abi"; done
+          for apk in dist-apk/*.apk; do
+            unzip -l "$apk" | grep -q "assets/geosite.dat" || { echo "missing geo assets in $apk"; exit 1; }
+            echo "== $apk"; unzip -l "$apk" | grep -E "lib/.*\.so$"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: lumenfold-apk
@@ -58,6 +71,9 @@ jobs:
         run: |
           cat > notes.md <<NOTES
           Lumenfold Android build from commit ${GITHUB_SHA}.
+
+          **Core:** Xray-core v26.11.9 in-process via AndroidLibXrayLite
+          v26.11.9 (\`libv2ray.aar\`, SHA-256 checked), driving the VpnService TUN.
 
           **Signing:** these APKs are signed with the Android *debug* key because
           this repository has no release keystore. They install by sideloading
