@@ -3,45 +3,78 @@ package app.lumenfold.lumenfold
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import go.Seq
+import libv2ray.CoreCallbackHandler
+import libv2ray.CoreController
+import libv2ray.Libv2ray
 
 /**
- * Userspace tunnel. Traffic is handed to libXray when that library is on the
- * APK. Without it the service stops instead of black-holing the device.
+ * Device-wide tunnel. The TUN descriptor is handed to the in-process Xray core
+ * (AndroidLibXrayLite), whose `tun` inbound reads it directly. This app is
+ * excluded from the VPN, so the core's own sockets to the relay (and the
+ * relay API calls) leave on the physical network and cannot loop back.
  */
 class LumenfoldVpnService : VpnService() {
     private var tun: ParcelFileDescriptor? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val missing = XrayRuntime.availabilityError()
-        if (missing != null) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
-        startForeground(NOTIFICATION_ID, notification())
-        tun?.close()
-        tun = Builder()
-            .setSession("Lumenfold")
-            .addAddress("10.7.0.2", 32)
-            .addRoute("0.0.0.0", 0)
-            .addDnsServer("1.1.1.1")
-            .setMtu(1500)
-            .establish()
-        if (tun == null) {
+        val config = XrayRuntime.takePendingConfig()
+        if (config == null) {
+            // Restarted by the system without a config in memory: do not leave a dead VPN up.
             halt()
             return START_NOT_STICKY
         }
-        val error = XrayRuntime.start(filesDir.resolve("client-xray.json").absolutePath)
+        startForeground(NOTIFICATION_ID, notification())
+        XrayRuntime.stop()
+        tun?.close()
+        tun = null
+        val builder = Builder()
+            .setSession("Lumenfold")
+            .setMtu(MTU)
+            .addAddress("10.7.0.2", 32)
+            .addRoute("0.0.0.0", 0)
+            .addAddress("fd00:7::2", 128)
+            .addRoute("::", 0)
+            .addDnsServer("1.1.1.1")
+        try {
+            builder.addDisallowedApplication(packageName)
+        } catch (_: PackageManager.NameNotFoundException) {
+            XrayRuntime.fail("VPN_SELF_EXCLUDE_FAILED")
+            halt()
+            return START_NOT_STICKY
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            builder.setMetered(false)
+        }
+        tun = builder.establish()
+        val descriptor = tun
+        if (descriptor == null) {
+            XrayRuntime.fail("VPN_NOT_PREPARED")
+            halt()
+            return START_NOT_STICKY
+        }
+        val error = XrayRuntime.start(applicationContext, config, descriptor.fd)
         if (error != null) {
             tun?.close()
             tun = null
             halt()
             return START_NOT_STICKY
         }
-        return START_STICKY
+        return START_NOT_STICKY
+    }
+
+    override fun onRevoke() {
+        // The user switched the VPN off in system settings or another VPN took over.
+        XrayRuntime.stop()
+        tun?.close()
+        tun = null
+        halt()
     }
 
     @Suppress("DEPRECATION")
@@ -73,55 +106,81 @@ class LumenfoldVpnService : VpnService() {
     companion object {
         private const val CHANNEL = "lumenfold"
         private const val NOTIFICATION_ID = 17
+        private const val MTU = 1500
     }
 }
 
+/**
+ * Thin wrapper over AndroidLibXrayLite (`libv2ray.aar`). The relay-only config
+ * is held in memory just long enough to start the core; it is never written
+ * to disk or logged. Errors are reported as fixed codes, not core messages,
+ * because core messages can echo config values.
+ */
 object XrayRuntime {
-    fun availabilityError(): String? {
-        for (name in CLASSES) {
-            try {
-                Class.forName(name)
-                return null
-            } catch (_: ClassNotFoundException) {
-                continue
-            }
-        }
-        return "LIBXRAY_NOT_BUNDLED"
+    @Volatile private var pendingConfig: String? = null
+    @Volatile private var lastError: String? = null
+    private var controller: CoreController? = null
+    private var envReady = false
+
+    fun offerConfig(config: String) {
+        lastError = null
+        pendingConfig = config
     }
 
-    fun start(configPath: String): String? {
-        for (name in CLASSES) {
-            try {
-                val clazz = Class.forName(name)
-                val method = clazz.methods.firstOrNull { it.name == "runXray" && it.parameterTypes.isNotEmpty() }
-                    ?: continue
-                val args = Array<Any>(method.parameterTypes.size) { index ->
-                    if (index == 0) configPath else ""
-                }
-                val value = method.invoke(null, *args)?.toString()
-                if (!value.isNullOrEmpty()) return value
-                return null
-            } catch (_: ClassNotFoundException) {
-                continue
-            } catch (_: Exception) {
-                return "LIBXRAY_START_FAILED"
-            }
-        }
-        return "LIBXRAY_NOT_BUNDLED"
+    fun takePendingConfig(): String? {
+        val config = pendingConfig
+        pendingConfig = null
+        return config
     }
 
+    fun fail(code: String) {
+        lastError = code
+    }
+
+    @Synchronized
+    fun start(context: Context, config: String, tunFd: Int): String? {
+        try {
+            if (!envReady) {
+                Seq.setContext(context)
+                // geoip.dat / geosite.dat are read from the AAR's APK assets when not on disk.
+                Libv2ray.initCoreEnv(context.filesDir.absolutePath, "")
+                envReady = true
+            }
+            val core = controller ?: Libv2ray.newCoreController(Callbacks).also { controller = it }
+            core.startLoop(config, tunFd)
+            if (!core.isRunning) {
+                lastError = "XRAY_START_FAILED"
+                return lastError
+            }
+            lastError = null
+            return null
+        } catch (error: Exception) {
+            val message = error.message.orEmpty()
+            lastError = if (message.startsWith("config error")) "XRAY_CONFIG_REJECTED" else "XRAY_START_FAILED"
+            return lastError
+        } catch (_: UnsatisfiedLinkError) {
+            lastError = "LIBXRAY_NOT_BUNDLED"
+            return lastError
+        }
+    }
+
+    @Synchronized
     fun stop() {
-        for (name in CLASSES) {
-            try {
-                val clazz = Class.forName(name)
-                val method = clazz.methods.firstOrNull { it.name == "stopXray" && it.parameterTypes.isEmpty() } ?: continue
-                method.invoke(null)
-                return
-            } catch (_: Exception) {
-                continue
-            }
+        try {
+            controller?.stopLoop()
+        } catch (_: Exception) {
         }
     }
 
-    private val CLASSES = listOf("libXray.LibXray", "libv2ray.Libv2ray", "mobile.Mobile")
+    @Synchronized
+    fun status(): Map<String, Any?> = mapOf(
+        "running" to (controller?.isRunning == true),
+        "error" to lastError,
+    )
+
+    private object Callbacks : CoreCallbackHandler {
+        override fun startup(): Long = 0
+        override fun shutdown(): Long = 0
+        override fun onEmitStatus(p0: Long, p1: String?): Long = 0
+    }
 }

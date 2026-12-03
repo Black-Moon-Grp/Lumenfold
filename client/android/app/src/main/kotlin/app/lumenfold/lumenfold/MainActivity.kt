@@ -36,15 +36,16 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "prepare" -> prepareVpn(result)
                 "start" -> {
-                    val missing = XrayRuntime.availabilityError()
-                    if (missing != null) {
-                        result.success(mapOf("ok" to false, "error" to missing))
+                    val config = call.argument<String>("config")
+                    if (config.isNullOrEmpty()) {
+                        result.success(mapOf("ok" to false, "error" to "NO_CONFIG"))
                         return@setMethodCallHandler
                     }
-                    val intent = Intent(this, LumenfoldVpnService::class.java)
-                    startService(intent)
+                    XrayRuntime.offerConfig(config)
+                    startService(Intent(this, LumenfoldVpnService::class.java))
                     result.success(mapOf("ok" to true))
                 }
+                "status" -> result.success(XrayRuntime.status())
                 "stop" -> {
                     stopService(Intent(this, LumenfoldVpnService::class.java))
                     result.success(null)

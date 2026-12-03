@@ -130,3 +130,45 @@ Map<String, dynamic> sanitizeExit(Map<String, dynamic> raw) {
     'latency_ms': raw['latency_ms'],
   };
 }
+
+/// Android in-process core. The same relay-only client config plus a TUN
+/// inbound that reads the VpnService descriptor (`xray.tun.fd`).
+///
+/// Sniffing is route-only and the domain strategy is `AsIs`, so the core
+/// never resolves names locally: DNS packets from the TUN go to the relay
+/// like any other traffic, and `.ir` names are matched from the sniffed
+/// domain. Logging is off so nothing about the relay reaches logcat.
+Map<String, dynamic> buildAndroidTunConfig({
+  required String relayHost,
+  required int relayPort,
+  required String password,
+  int socksPort = 10821,
+  int httpPort = 10822,
+  bool tls = false,
+  List<String> pinSha256 = const [],
+  int mtu = 1500,
+}) {
+  final config = buildClientConfig(
+    relayHost: relayHost,
+    relayPort: relayPort,
+    password: password,
+    socksPort: socksPort,
+    httpPort: httpPort,
+    tls: tls,
+    pinSha256: pinSha256,
+  );
+  config['log'] = {'loglevel': 'none', 'access': 'none', 'error': 'none'};
+  final inbounds = config['inbounds'] as List;
+  inbounds.insert(0, {
+    'tag': 'tun-in',
+    'protocol': 'tun',
+    'settings': {'name': 'xray0', 'mtu': mtu},
+    'sniffing': {
+      'enabled': true,
+      'destOverride': ['http', 'tls', 'quic'],
+      'routeOnly': true,
+    },
+  });
+  (config['routing'] as Map<String, dynamic>)['domainStrategy'] = 'AsIs';
+  return config;
+}
